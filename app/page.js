@@ -143,6 +143,7 @@ export default function TravelPlanner() {
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
 
   // State bộ lọc trang chủ
   const [searchQuery, setSearchQuery] = useState('');
@@ -282,6 +283,7 @@ export default function TravelPlanner() {
   const handleAuthSubmit = (e) => {
     e.preventDefault();
     setAuthError('');
+    setAuthNotice('');
     const normalizedEmail = authEmail.trim().toLowerCase();
 
     if (!normalizedEmail) {
@@ -290,7 +292,7 @@ export default function TravelPlanner() {
     }
 
     if (!isLoginView) {
-      // Đăng ký tài khoản mới
+      // Đăng ký tài khoản mới -> quay về màn hình Đăng nhập để người dùng đăng nhập
       if (!authName.trim()) {
         setAuthError('Vui lòng nhập họ và tên.');
         return;
@@ -311,52 +313,41 @@ export default function TravelPlanner() {
         ...prev,
         [normalizedEmail]: freshAccount
       }));
-      setCurrentEmail(normalizedEmail);
-      setSelectedTripId(null);
-      setActiveTab('profile');
-      setIsLoggedIn(true);
+      setIsLoggedIn(false);
+      setIsLoginView(true);
       setAuthName('');
-      setAuthEmail('');
+      setAuthEmail(normalizedEmail);
       setAuthPassword('');
+      setAuthNotice('Tạo tài khoản thành công! Vui lòng nhập mật khẩu và bấm Đăng nhập để vào trang chủ.');
       return;
     }
 
-    // Đăng nhập
+    // Đăng nhập -> kiểm tra tài khoản & mật khẩu rồi vào trang chủ
     const existing = accounts[normalizedEmail];
-    if (existing) {
-      if (existing.password && authPassword && existing.password !== authPassword) {
-        setAuthError('Mật khẩu không chính xác.');
-        return;
-      }
-      setCurrentEmail(normalizedEmail);
-      setSelectedTripId(existing.trips?.[0]?.id ?? null);
-      setIsLoggedIn(true);
-      setAuthEmail('');
-      setAuthPassword('');
+    if (!existing) {
+      setAuthError('Tài khoản chưa tồn tại. Vui lòng bấm Đăng ký để tạo tài khoản mới.');
       return;
     }
 
-    // Nếu người dùng nhập một email chưa có trong danh sách ở màn hình đăng nhập: tạo hồ sơ sạch cho email đó
-    const createdOnLogin = createNewAccountData({
-      name: normalizedEmail.split('@')[0],
-      email: normalizedEmail,
-      password: authPassword
-    });
-    setAccounts((prev) => ({
-      ...prev,
-      [normalizedEmail]: createdOnLogin
-    }));
+    if (existing.password && existing.password !== authPassword) {
+      setAuthError('Mật khẩu không chính xác.');
+      return;
+    }
+
     setCurrentEmail(normalizedEmail);
-    setSelectedTripId(null);
-    setActiveTab('profile');
+    setSelectedTripId(existing.trips?.[0]?.id ?? null);
+    setActiveTab('home');
     setIsLoggedIn(true);
     setAuthEmail('');
     setAuthPassword('');
+    setAuthNotice('');
   };
 
   const handleLogout = () => {
     setIsEditingProfile(false);
     setIsMobileMenuOpen(false);
+    setAuthError('');
+    setAuthNotice('');
     setIsLoggedIn(false);
   };
 
@@ -598,6 +589,12 @@ export default function TravelPlanner() {
             </div>
           )}
 
+          {authNotice && (
+            <div className="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs">
+              {authNotice}
+            </div>
+          )}
+
           <form onSubmit={handleAuthSubmit} className="space-y-4">
             {!isLoginView && (
               <div>
@@ -649,6 +646,7 @@ export default function TravelPlanner() {
               className="text-blue-400 hover:underline font-semibold"
               onClick={() => {
                 setAuthError('');
+                setAuthNotice('');
                 setIsLoginView(!isLoginView);
               }}
             >
