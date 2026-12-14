@@ -11,10 +11,7 @@ import { destinationList, foodList, restaurantList, cultureList, categoryCards, 
 
 const STORAGE_KEYS = {
   ACCOUNTS: 'travel_planner_accounts_v1',
-  CURRENT_EMAIL: 'travel_planner_current_email_v1',
-  IS_LOGGED_IN: 'travel_planner_is_logged_in_v1',
-  DARK_MODE: 'travel_planner_dark_mode_v1',
-  ACTIVE_TAB: 'travel_planner_active_tab_v1'
+  DARK_MODE: 'travel_planner_dark_mode_v1'
 };
 
 const DEFAULT_TRIPS = [
@@ -93,47 +90,14 @@ function createNewAccountData({ name, email, password }) {
   };
 }
 
-function readInitialAccounts() {
-  if (typeof window === 'undefined') {
-    return { [SEED_DEMO_ACCOUNT.email]: SEED_DEMO_ACCOUNT };
-  }
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEYS.ACCOUNTS);
-    if (!raw) {
-      return { [SEED_DEMO_ACCOUNT.email]: SEED_DEMO_ACCOUNT };
-    }
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Object.keys(parsed).length === 0) {
-      return { [SEED_DEMO_ACCOUNT.email]: SEED_DEMO_ACCOUNT };
-    }
-    return parsed;
-  } catch {
-    return { [SEED_DEMO_ACCOUNT.email]: SEED_DEMO_ACCOUNT };
-  }
-}
-
 export default function TravelPlanner() {
-  const [accounts, setAccounts] = useState(readInitialAccounts);
-
-  const [currentEmail, setCurrentEmail] = useState(() => {
-    if (typeof window === 'undefined') return SEED_DEMO_ACCOUNT.email;
-    return window.localStorage.getItem(STORAGE_KEYS.CURRENT_EMAIL) || SEED_DEMO_ACCOUNT.email;
-  });
-
-  const [isLoggedIn, setIsLoggedIn] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return window.localStorage.getItem(STORAGE_KEYS.IS_LOGGED_IN) === 'true';
-  });
-
-  const [isDarkMode, setIsDarkMode] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return window.localStorage.getItem(STORAGE_KEYS.DARK_MODE) === 'true';
-  });
-
-  const [activeTab, setActiveTab] = useState(() => {
-    if (typeof window === 'undefined') return 'home';
-    return window.localStorage.getItem(STORAGE_KEYS.ACTIVE_TAB) || 'home';
-  });
+  // Khởi tạo giá trị mặc định giống hệt giữa Server và Client để tránh lỗi React Hydration (#418)
+  const [accounts, setAccounts] = useState({ [SEED_DEMO_ACCOUNT.email]: SEED_DEMO_ACCOUNT });
+  const [currentEmail, setCurrentEmail] = useState(SEED_DEMO_ACCOUNT.email);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [activeTab, setActiveTab] = useState('home');
+  const [isStorageReady, setIsStorageReady] = useState(false);
 
   const [isLoginView, setIsLoginView] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -180,6 +144,26 @@ export default function TravelPlanner() {
     }
   ]);
 
+  // Tải danh sách tài khoản đã lưu từ localStorage sau khi client mount (không tự động đăng nhập)
+  useEffect(() => {
+    try {
+      const rawAccounts = window.localStorage.getItem(STORAGE_KEYS.ACCOUNTS);
+      if (rawAccounts) {
+        const parsed = JSON.parse(rawAccounts);
+        if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+          setAccounts(parsed);
+        }
+      }
+      const savedDark = window.localStorage.getItem(STORAGE_KEYS.DARK_MODE);
+      if (savedDark === 'true') {
+        setIsDarkMode(true);
+      }
+    } catch {
+      // Bỏ qua lỗi đọc localStorage nếu có
+    }
+    setIsStorageReady(true);
+  }, []);
+
   // Tài khoản đang hoạt động
   const activeAccount =
     accounts[currentEmail] ||
@@ -208,41 +192,25 @@ export default function TravelPlanner() {
     });
   };
 
-  // Đồng bộ localStorage
+  // Đồng bộ localStorage sau khi đã khởi tạo xong
   useEffect(() => {
+    if (!isStorageReady) return;
     try {
       window.localStorage.setItem(STORAGE_KEYS.ACCOUNTS, JSON.stringify(accounts));
     } catch {
       // Bỏ qua lỗi quota lưu trữ nếu có
     }
-  }, [accounts]);
+  }, [accounts, isStorageReady]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.CURRENT_EMAIL, currentEmail);
-    } catch {}
-  }, [currentEmail]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.IS_LOGGED_IN, String(isLoggedIn));
-    } catch {}
-  }, [isLoggedIn]);
-
-  useEffect(() => {
+    if (!isStorageReady) return;
     try {
       window.localStorage.setItem(STORAGE_KEYS.DARK_MODE, String(isDarkMode));
     } catch {}
-  }, [isDarkMode]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_KEYS.ACTIVE_TAB, activeTab);
-    } catch {}
-  }, [activeTab]);
+  }, [isDarkMode, isStorageReady]);
 
   // State Lịch trình
-  const [selectedTripId, setSelectedTripId] = useState(() => trips[0]?.id ?? null);
+  const [selectedTripId, setSelectedTripId] = useState(null);
   const [tripName, setTripName] = useState('');
   const [destination, setDestination] = useState('');
   const [budget, setBudget] = useState('');
@@ -292,7 +260,7 @@ export default function TravelPlanner() {
     }
 
     if (!isLoginView) {
-      // Đăng ký tài khoản mới -> quay về màn hình Đăng nhập để người dùng đăng nhập
+      // Đăng ký tài khoản mới -> lưu tài khoản và quay về màn hình Đăng nhập
       if (!authName.trim()) {
         setAuthError('Vui lòng nhập họ và tên.');
         return;
@@ -322,7 +290,7 @@ export default function TravelPlanner() {
       return;
     }
 
-    // Đăng nhập -> kiểm tra tài khoản & mật khẩu rồi vào trang chủ
+    // Đăng nhập -> kiểm tra tài khoản & mật khẩu rồi vào Trang chủ
     const existing = accounts[normalizedEmail];
     if (!existing) {
       setAuthError('Tài khoản chưa tồn tại. Vui lòng bấm Đăng ký để tạo tài khoản mới.');
@@ -348,6 +316,7 @@ export default function TravelPlanner() {
     setIsMobileMenuOpen(false);
     setAuthError('');
     setAuthNotice('');
+    setIsLoginView(true);
     setIsLoggedIn(false);
   };
 
